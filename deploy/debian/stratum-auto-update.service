@@ -7,6 +7,7 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 Nice=10
+ExecStartPre=/usr/bin/python3 -I /usr/local/libexec/stratum-check-deploy-tree.py /opt/stratum
 ExecStart=/opt/stratum/deploy/debian/auto-update.sh
 EnvironmentFile=-/etc/stratum/stratum.env
 # достаточно прав для git + update (root)

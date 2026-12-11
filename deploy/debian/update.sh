@@ -12,7 +12,8 @@ if [[ "${EUID}" -ne 0 ]]; then
   exit 1
 fi
 
-rsync -a --delete \
+/usr/bin/python3 -I "/usr/local/libexec/stratum-check-deploy-tree.py" "${APP_ROOT}"
+rsync -a --delete --chown=root:root --chmod=go-w \
   --exclude '.git' \
   --exclude '.venv' \
   --exclude 'frontend/node_modules' \
@@ -25,9 +26,7 @@ rsync -a --delete \
 cd "${APP_ROOT}/frontend"
 npm ci
 npm run build
-rsync -a --delete "${APP_ROOT}/frontend/dist/" "${WEB_ROOT}/"
-chown -R www-data:www-data "${WEB_ROOT}"
-chown -R stratum:stratum "${APP_ROOT}"
+rsync -a --delete --chown=root:root --chmod=go-w "${APP_ROOT}/frontend/dist/" "${WEB_ROOT}/"
 
 ENV_FILE="/etc/stratum/stratum.env"
 # shellcheck disable=SC1090

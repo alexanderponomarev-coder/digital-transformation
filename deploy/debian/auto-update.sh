@@ -11,13 +11,8 @@ ENV_FILE="${ENV_FILE:-/etc/stratum/stratum.env}"
 APP_ROOT="${APP_ROOT:-/opt/stratum}"
 LOG_TAG="stratum-auto-update"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# /var/lock → /run/lock; на некоторых хостах symlink битый — создаём /run/lock
-if [[ -d /run/lock ]] || mkdir -p /run/lock 2>/dev/null; then
-  LOCK_DIR="${LOCK_DIR:-/run/lock}"
-else
-  LOCK_DIR="${LOCK_DIR:-/tmp}"
-fi
-LOCK_FILE="${LOCK_FILE:-${LOCK_DIR}/stratum-auto-update.lock}"
+LOCK_DIR="/run/stratum-deploy"
+LOCK_FILE="$LOCK_DIR/update.lock"
 
 log() { logger -t "${LOG_TAG}" -- "$*" 2>/dev/null || true; echo "[$(date -Is)] $*"; }
 
@@ -26,6 +21,7 @@ if [[ "${EUID}" -ne 0 ]]; then
   exit 1
 fi
 
+/usr/bin/python3 -I "/usr/local/libexec/stratum-check-deploy-tree.py" "${APP_ROOT}"
 # shellcheck source=git-auth.sh
 source "${SCRIPT_DIR}/git-auth.sh"
 stratum_load_git_env "${ENV_FILE}"
@@ -36,7 +32,12 @@ BRANCH="${STRATUM_GIT_BRANCH:-main}"
 REPO_URL="${STRATUM_REPO_URL:-${STRATUM_DEFAULT_REPO_URL}}"
 GITHUB_TOKEN="${STRATUM_GITHUB_TOKEN:-${GITHUB_TOKEN:-}}"
 
-mkdir -p "$(dirname "${LOCK_FILE}")"
+if [[ ! "${STRATUM_APPROVED_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
+  log "No approved full commit SHA configured."
+  exit 0
+fi
+/usr/bin/python3 -I "/usr/local/libexec/stratum-check-deploy-tree.py" "${GIT_DIR}" --allow-missing
+install -d -o root -g root -m 0700 "$LOCK_DIR"
 exec 9>"${LOCK_FILE}"
 if ! flock -n 9; then
   log "уже выполняется — выход"
@@ -88,6 +89,11 @@ if ! REMOTE_SHA="$(git rev-parse "${REMOTE}/${BRANCH}")"; then
   exit 1
 fi
 
+if [[ "$REMOTE_SHA" != "$STRATUM_APPROVED_SHA" ]]; then
+  log "Branch head has not been approved; skipping update."
+  exit 0
+fi
+
 if [[ "${FORCE}" -eq 0 && "${LOCAL}" == "${REMOTE_SHA}" ]]; then
   log "нет обновлений (${LOCAL:0:8})"
   exit 0
@@ -95,7 +101,7 @@ fi
 
 log "обновление ${LOCAL:0:8} → ${REMOTE_SHA:0:8} (${REMOTE}/${BRANCH})"
 git checkout "${BRANCH}"
-git merge --ff-only "${REMOTE}/${BRANCH}"
+git merge --ff-only "${REMOTE_SHA}"
 
 # после pull берём свежий update.sh из клона, иначе из APP_ROOT
 if [[ -f "${GIT_DIR}/deploy/debian/update.sh" ]]; then

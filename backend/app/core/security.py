@@ -38,29 +38,35 @@ async def get_auth_context(
     authorization: str | None = Header(default=None),
     x_stratum_user: str | None = Header(default=None, alias="X-Stratum-User"),
 ) -> AuthContext:
-    """Require Bearer when STRATUM_API_TOKEN is set; always resolve user for ACL."""
-    expected = (settings.api_token or "").strip()
-    user_id = (x_stratum_user or "").strip() or "anonymous"
-
-    if not expected:
-        # Open lab (local/dev). Still honor X-Stratum-User for ACL tests.
-        return AuthContext(user_id=user_id, authenticated=False)
+    """Resolve document identity from configured credentials on shared deployments."""
+    shared_token = settings.api_token.strip()
+    if not settings.auth_enabled:
+        if settings.deploy_mode == "lab":
+            return AuthContext(user_id=(x_stratum_user or "").strip() or "anonymous", authenticated=False)
+        raise HTTPException(status_code=503, detail="Настройте аутентификацию STRATUM")
 
     provided = parse_bearer(authorization)
-    if not provided or not secrets.compare_digest(provided, expected):
-        raise _unauthorized("Требуется Authorization: Bearer <STRATUM_API_TOKEN>")
-
-    if user_id == "anonymous":
-        # Authenticated but no user header → shared operator identity
-        user_id = "operator"
-    return AuthContext(user_id=user_id, authenticated=True)
+    if not provided:
+        raise _unauthorized("Требуется Authorization: Bearer")
+    provided_bytes = provided.encode()
+    identities = [
+        user_id
+        for user_id, token in settings.user_tokens.items()
+        if token.get_secret_value()
+        and secrets.compare_digest(provided_bytes, token.get_secret_value().encode())
+    ]
+    if shared_token and secrets.compare_digest(provided_bytes, shared_token.encode()):
+        identities.append("operator")
+    if len(identities) != 1:
+        raise _unauthorized("Недействительный токен STRATUM")
+    return AuthContext(user_id=identities[0], authenticated=True)
 
 
 def assert_reset_allowed(auth: AuthContext) -> None:
-    if settings.disable_reset:
+    if settings.disable_reset or settings.deploy_mode != "lab":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="POST /api/reset отключён (STRATUM_DISABLE_RESET=1)",
         )
-    if settings.api_token.strip() and not auth.authenticated:
+    if settings.auth_enabled and not auth.authenticated:
         raise _unauthorized("reset требует Bearer-токен")

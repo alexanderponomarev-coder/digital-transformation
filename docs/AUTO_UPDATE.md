@@ -1,6 +1,6 @@
 # Автообновление с ветки `main`
 
-VPS каждые **~2 минуты** делает `git fetch` ветки `main`; при новом коммите — `update.sh` (pip, сборка фронта, restart API).
+VPS каждые **~2 минуты** делает `git fetch` ветки `main`; при совпадении вершины с полным `STRATUM_APPROVED_SHA` запускает `update.sh` (pip, сборка фронта, restart API). При пустом или несовпадающем SHA выкладка пропускается. Каталоги приложения и клона должны принадлежать root.
 
 Webhook **не нужен** (по умолчанию выключен).
 
@@ -20,8 +20,9 @@ sudo bash /opt/stratum/deploy/debian/auto-update-status.sh
 
 ```bash
 STRATUM_GIT_BRANCH=main
+STRATUM_APPROVED_SHA=<полный проверенный SHA вершины main>
 STRATUM_GIT_DIR=/opt/stratum-src
-STRATUM_REPO_URL=https://github.com/alexanderponomarev-coder/digital-transformation-.git
+STRATUM_REPO_URL=https://github.com/alexanderponomarev-coder/digital-transformation.git
 STRATUM_GITHUB_TOKEN=ghp_xxx   # для private repo
 STRATUM_AUTO_UPDATE=1
 ```

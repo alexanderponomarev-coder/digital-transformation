@@ -2,7 +2,7 @@
 """Минимальный GitHub webhook → auto-update.sh.
 
 Слушает 127.0.0.1:9000 (за nginx /hooks/github).
-Проверяет X-Hub-Signature-256 при заданном STRATUM_WEBHOOK_SECRET.
+Проверяет X-Hub-Signature-256 с обязательным STRATUM_WEBHOOK_SECRET.
 """
 
 from __future__ import annotations
@@ -18,21 +18,20 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOST = os.environ.get("STRATUM_WEBHOOK_HOST", "127.0.0.1")
 PORT = int(os.environ.get("STRATUM_WEBHOOK_PORT", "9000"))
-SECRET = os.environ.get("STRATUM_WEBHOOK_SECRET", "").encode()
+SECRET = os.environ.get("STRATUM_WEBHOOK_SECRET", "").strip().encode()
 AUTO_UPDATE = os.environ.get(
     "STRATUM_AUTO_UPDATE_SCRIPT", "/opt/stratum/deploy/debian/auto-update.sh"
 )
 BRANCH = os.environ.get("STRATUM_GIT_BRANCH", "main")
+
+MAX_BODY_BYTES = 1024 * 1024
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("stratum-webhook")
 
 
 def verify_signature(body: bytes, header: str | None) -> bool:
-    if not SECRET:
-        # без секрета принимаем только с localhost — всё равно биндимся на 127.0.0.1
-        return True
-    if not header or not header.startswith("sha256="):
+    if not SECRET or not header or not header.isascii() or not header.startswith("sha256="):
         return False
     digest = hmac.new(SECRET, body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(header, f"sha256={digest}")
@@ -49,6 +48,7 @@ def trigger_update(*, reason: str) -> None:
 
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 10
     def log_message(self, fmt: str, *args) -> None:  # noqa: A003
         log.info("%s - %s", self.address_string(), fmt % args)
 
@@ -70,7 +70,17 @@ class Handler(BaseHTTPRequestHandler):
         if self.path not in ("/hooks/github", "/"):
             self._json(404, {"error": "not found"})
             return
-        length = int(self.headers.get("Content-Length", "0"))
+        if not SECRET:
+            self._json(503, {"error": "webhook secret is not configured"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            self._json(400, {"error": "invalid content length"})
+            return
+        if not 0 < length <= MAX_BODY_BYTES:
+            self._json(413, {"error": "invalid webhook body size"})
+            return
         body = self.rfile.read(length)
         sig = self.headers.get("X-Hub-Signature-256")
         if not verify_signature(body, sig):
@@ -80,8 +90,12 @@ class Handler(BaseHTTPRequestHandler):
         event = self.headers.get("X-GitHub-Event", "")
         try:
             payload = json.loads(body.decode() or "{}")
-        except json.JSONDecodeError:
+        except (UnicodeDecodeError, json.JSONDecodeError):
             self._json(400, {"error": "invalid json"})
+            return
+
+        if not isinstance(payload, dict):
+            self._json(400, {"error": "invalid payload"})
             return
 
         if event == "ping":

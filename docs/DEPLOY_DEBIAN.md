@@ -14,7 +14,7 @@
 ## Вариант A — Native, без Docker (рекомендуется)
 
 ```bash
-git clone <repo-url> /opt/stratum-src
+sudo git clone <repo-url> /opt/stratum-src
 cd /opt/stratum-src
 sudo bash deploy/debian/install.sh
 ```
@@ -50,7 +50,7 @@ sudo bash deploy/debian/uninstall.sh
 
 ### Автообновление с GitHub
 
-Нужен git-клон (обычно `/opt/stratum-src`) с доступом на `git fetch` (deploy key / token для private repo).
+Нужен root-owned Git-клон `/opt/stratum-src` с доступом на чтение. Укажите полный `STRATUM_APPROVED_SHA` и настройте доступ к общему стенду по [основной инструкции](INSTALL.md).
 
 **1) Timer (каждые ~5 мин)**
 
@@ -66,7 +66,7 @@ sudo journalctl -u stratum-auto-update -f
 sudo bash /opt/stratum/deploy/debian/auto-update.sh --force
 ```
 
-**2) Webhook (мгновенно на push в `main`)**
+**2) Webhook (проверка после push в `main` с обязательным секретом)**
 
 ```bash
 sudo bash /opt/stratum/deploy/debian/enable-auto-update.sh --webhook
@@ -191,3 +191,23 @@ sudo STRATUM_SERVER_NAME=stratum.example.com bash deploy/debian/install.sh
 ## Регуляторика / хостинг РФ
 
 Для ПДн размещайте VPS на территории РФ; не направляйте чувствительные данные во внешние облачные LLM (см. `docs/CONCEPT.md`).
+
+
+### Обновление существующей установки
+
+Для привилегированного автообновления нужны каталоги `/opt/stratum` и
+`/opt/stratum-src`, принадлежащие root, без прав записи для группы и остальных.
+Одобрите конкретную вершину отслеживаемой ветки, указав её полный
+`STRATUM_APPROVED_SHA` в `/etc/stratum/stratum.env`. Если SHA пуст или не
+совпадает, сервер пропускает выкладку, в том числе при принудительном запуске.
+
+На старой установке остановите прежний таймер и webhook перед переходом.
+Поставьте проверенный релиз из чистого клона с новыми юнитами и включите
+обновление заново. Не переиспользуйте код или окружение из дерева, которое
+было доступно на запись сервисному пользователю.
+
+Для общего стенда используйте `STRATUM_DEPLOY_MODE=demo` и настройте
+`STRATUM_USER_TOKENS` как JSON-словарь «логин → уникальный bearer-токен».
+Можно также задать `STRATUM_API_TOKEN` для одного общего оператора.
+В режиме demo сброс отключён, а документная идентичность определяется
+токеном. Lab предназначен для изолированного доступа.

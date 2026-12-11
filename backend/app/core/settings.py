@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DeployMode = Literal["lab", "demo"]
@@ -14,7 +14,9 @@ STORAGE_DISCLAIMER = (
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="STRATUM_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="STRATUM_", env_file=".env", env_ignore_empty=True, extra="ignore"
+    )
 
     cors_origins: str = (
         "http://localhost:5173,http://127.0.0.1:5173,"
@@ -24,6 +26,7 @@ class Settings(BaseSettings):
     port: int = 8000
     # If non-empty, all /api/* except /api/health require Authorization: Bearer …
     api_token: str = ""
+    user_tokens: dict[str, SecretStr] = Field(default_factory=dict)
     # Shared/prod stand: forbid destructive reset even with a valid token
     disable_reset: bool = False
     # lab = open product lab; demo = shared stand (token + no reset recommended)
@@ -42,7 +45,7 @@ class Settings(BaseSettings):
 
     @property
     def auth_enabled(self) -> bool:
-        return bool(self.api_token.strip())
+        return bool(self.api_token.strip() or self.user_tokens)
 
 
 settings = Settings()

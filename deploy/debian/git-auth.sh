@@ -3,7 +3,7 @@
 # Sourced by auto-update.sh / enable-auto-update.sh (not run directly).
 # shellcheck shell=bash
 
-STRATUM_DEFAULT_REPO_URL="${STRATUM_DEFAULT_REPO_URL:-https://github.com/alexanderponomarev-coder/digital-transformation-.git}"
+STRATUM_DEFAULT_REPO_URL="${STRATUM_DEFAULT_REPO_URL:-https://github.com/alexanderponomarev-coder/digital-transformation.git}"
 
 stratum_load_git_env() {
   local f="${1:-/etc/stratum/stratum.env}"
@@ -12,7 +12,7 @@ stratum_load_git_env() {
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%$'\r'}"
     [[ "$line" =~ ^[[:space:]]*# ]] && continue
-    [[ "$line" =~ ^(STRATUM_GITHUB_TOKEN|GITHUB_TOKEN|STRATUM_GIT_DIR|STRATUM_GIT_REMOTE|STRATUM_GIT_BRANCH|STRATUM_REPO_URL|STRATUM_SERVER_NAME)=(.*)$ ]] || continue
+    [[ "$line" =~ ^(STRATUM_APPROVED_SHA|STRATUM_GITHUB_TOKEN|GITHUB_TOKEN|STRATUM_GIT_DIR|STRATUM_GIT_REMOTE|STRATUM_GIT_BRANCH|STRATUM_REPO_URL|STRATUM_SERVER_NAME)=(.*)$ ]] || continue
     key="${BASH_REMATCH[1]}"
     val="${BASH_REMATCH[2]}"
     val="${val#\"}"

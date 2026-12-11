@@ -28,3 +28,9 @@ def test_verify_signature_bad(monkeypatch):
     mod = _load_webhook_module()
     monkeypatch.setattr(mod, "SECRET", b"test-secret")
     assert mod.verify_signature(b"{}", "sha256=deadbeef") is False
+
+
+def test_verify_signature_rejects_empty_secret(monkeypatch):
+    mod = _load_webhook_module()
+    monkeypatch.setattr(mod, "SECRET", b"")
+    assert not mod.verify_signature(b"{}", None)

@@ -32,12 +32,12 @@ make test
 Кратко (только STRATUM):
 
 ```bash
-sudo git clone https://github.com/alexanderponomarev-coder/digital-transformation-.git /opt/stratum-src
+sudo git clone https://github.com/alexanderponomarev-coder/digital-transformation.git /opt/stratum-src
 cd /opt/stratum-src
 sudo bash deploy/debian/install.sh /opt/stratum-src
 # private repo: токен только в env (не в git remote)
 # echo 'STRATUM_GITHUB_TOKEN=ghp_xxx' | sudo tee -a /etc/stratum/stratum.env
-sudo bash /opt/stratum/deploy/debian/enable-auto-update.sh --webhook
+sudo bash /opt/stratum/deploy/debian/enable-auto-update.sh
 curl -fsS http://127.0.0.1/api/health
 ```
 
@@ -47,6 +47,8 @@ curl -fsS http://127.0.0.1/api/health
 sudo STRATUM_SERVER_NAME=stratum.example.com bash deploy/debian/install.sh /opt/stratum-src
 curl -fsS -H 'Host: stratum.example.com' http://127.0.0.1/api/health
 ```
+
+Перед включением таймера настройте токены доступа и полный одобренный `STRATUM_APPROVED_SHA` по [инструкции установки](docs/INSTALL.md).
 
 ## Документация
 

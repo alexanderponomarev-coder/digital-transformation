@@ -31,6 +31,7 @@ if [[ "${EUID}" -ne 0 ]]; then
   exit 1
 fi
 
+/usr/bin/python3 -I "/usr/local/libexec/stratum-check-deploy-tree.py" "${APP_ROOT}"
 mkdir -p "${ENV_DIR}"
 if [[ ! -f "${ENV_FILE}" ]]; then
   if [[ -f "${APP_ROOT}/deploy/debian/stratum.env.example" ]]; then
@@ -64,6 +65,7 @@ if ! grep -q '^STRATUM_GIT_BRANCH=' "${ENV_FILE}"; then
   echo "STRATUM_GIT_BRANCH=main" >>"${ENV_FILE}"
 fi
 
+/usr/bin/python3 -I "/usr/local/libexec/stratum-check-deploy-tree.py" "${GIT_DIR}" --allow-missing
 if ! stratum_ensure_git_clone "${GIT_DIR}" "${BRANCH}" "${REPO_URL}" echo; then
   echo
   echo "Сначала положите токен в ${ENV_FILE}:"
@@ -83,9 +85,6 @@ if [[ "${HAS_TOKEN}" -eq 0 && "${REMOTE_URL}" == https://github.com/* ]]; then
   echo "  Для private repo auto-update упадёт на git fetch."
 fi
 
-if [[ -d "${GIT_DIR}/deploy/debian" ]]; then
-  rsync -a "${GIT_DIR}/deploy/debian/" "${APP_ROOT}/deploy/debian/"
-fi
 chmod +x "${APP_ROOT}/deploy/debian/"*.sh "${APP_ROOT}/deploy/debian/"*.py 2>/dev/null || true
 
 if [[ "${WITH_TIMER}" -eq 1 ]]; then
@@ -98,8 +97,9 @@ if [[ "${WITH_TIMER}" -eq 1 ]]; then
 fi
 
 if [[ "${WITH_WEBHOOK}" -eq 1 ]]; then
-  if ! grep -q '^STRATUM_WEBHOOK_SECRET=' "${ENV_FILE}"; then
+  if ! grep -qE '^STRATUM_WEBHOOK_SECRET=[^[:space:]]{32,}$' "${ENV_FILE}"; then
     SECRET="$(openssl rand -hex 24)"
+    sed -i '/^STRATUM_WEBHOOK_SECRET=/d' "${ENV_FILE}"
     echo "STRATUM_WEBHOOK_SECRET=${SECRET}" >>"${ENV_FILE}"
     echo "Сгенерирован STRATUM_WEBHOOK_SECRET → ${ENV_FILE}"
   else

@@ -5,6 +5,10 @@ services:
     image: stratum-api:latest
     restart: unless-stopped
     environment:
+      STRATUM_DEPLOY_MODE: ${STRATUM_DEPLOY_MODE:-demo}
+      STRATUM_API_TOKEN: ${STRATUM_API_TOKEN:-}
+      STRATUM_USER_TOKENS: ${STRATUM_USER_TOKENS:-}
+      STRATUM_DISABLE_RESET: ${STRATUM_DISABLE_RESET:-1}
       STRATUM_CORS_ORIGINS: ${STRATUM_CORS_ORIGINS:-*}
     expose:
       - "8000"

@@ -84,10 +84,12 @@ ensure_node() {
 ensure_node
 
 id -u stratum >/dev/null 2>&1 || useradd --system --home "${APP_ROOT}" --shell /usr/sbin/nologin stratum
-mkdir -p "${APP_ROOT}" "${WEB_ROOT}" "${ENV_DIR}"
+/usr/bin/python3 -I "${REPO_DIR}/deploy/debian/check-deploy-tree.py" "${APP_ROOT}" --allow-missing
+install -D -m 755 "${REPO_DIR}/deploy/debian/check-deploy-tree.py" "/usr/local/libexec/stratum-check-deploy-tree.py"
+install -d -o root -g root -m 755 "${APP_ROOT}" "${WEB_ROOT}" "${ENV_DIR}"
 
 echo "== sync code → ${APP_ROOT} =="
-rsync -a --delete \
+rsync -a --delete --chown=root:root --chmod=go-w \
   --exclude '.git' \
   --exclude '.venv' \
   --exclude 'frontend/node_modules' \
@@ -105,21 +107,11 @@ cd "${APP_ROOT}/frontend"
 npm ci
 npm run build
 rsync -a --delete "${APP_ROOT}/frontend/dist/" "${WEB_ROOT}/"
-chown -R www-data:www-data "${WEB_ROOT}"
 
 if [[ ! -f "${ENV_DIR}/stratum.env" ]]; then
   install -m 640 "${APP_ROOT}/deploy/debian/stratum.env.example" "${ENV_DIR}/stratum.env"
 fi
-# запоминаем git-клон для автообновления
-if [[ -d "${REPO_DIR}/.git" ]]; then
-  if ! grep -q '^STRATUM_GIT_DIR=' "${ENV_DIR}/stratum.env"; then
-    echo "STRATUM_GIT_DIR=${REPO_DIR}" >>"${ENV_DIR}/stratum.env"
-  else
-    sed -i "s|^STRATUM_GIT_DIR=.*|STRATUM_GIT_DIR=${REPO_DIR}|" "${ENV_DIR}/stratum.env"
-  fi
-  grep -q '^STRATUM_GIT_BRANCH=' "${ENV_DIR}/stratum.env" || echo "STRATUM_GIT_BRANCH=main" >>"${ENV_DIR}/stratum.env"
-  grep -q '^STRATUM_GIT_REMOTE=' "${ENV_DIR}/stratum.env" || echo "STRATUM_GIT_REMOTE=origin" >>"${ENV_DIR}/stratum.env"
-fi
+# The optional updater uses a separate root-owned checkout at /opt/stratum-src.
 # порты / домен в env
 set_env() {
   local key="$1" val="$2"
@@ -148,7 +140,6 @@ ln -sfn /etc/nginx/sites-available/stratum /etc/nginx/sites-enabled/stratum
 rm -f /etc/nginx/sites-enabled/default
 
 
-chown -R stratum:stratum "${APP_ROOT}"
 
 HAS_SYSTEMD=0
 if command -v systemctl >/dev/null 2>&1 && systemctl list-units >/dev/null 2>&1; then
@@ -164,7 +155,7 @@ if [[ "${HAS_SYSTEMD}" -eq 1 ]]; then
   systemctl enable nginx
   systemctl reload nginx || systemctl restart nginx
 
-  if [[ "${STRATUM_AUTO_UPDATE:-0}" == "1" && -d "${REPO_DIR}/.git" ]]; then
+  if [[ "${STRATUM_AUTO_UPDATE:-0}" == "1" ]]; then
     echo "== автообновление с GitHub =="
     bash "${APP_ROOT}/deploy/debian/enable-auto-update.sh" || true
   fi

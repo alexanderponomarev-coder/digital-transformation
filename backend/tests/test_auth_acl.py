@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from app.core.settings import settings
 from app.main import app
@@ -123,3 +124,26 @@ def test_b_cannot_patch_acl() -> None:
         json={"acl_readers": ["user-b"]},
     )
     assert res.status_code == 403
+
+
+def test_shared_stand_requires_configured_auth(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "deploy_mode", "demo")
+    assert client.get("/api/snapshot").status_code == 503
+
+
+def test_authenticated_acl_uses_token_identity(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "deploy_mode", "demo")
+    monkeypatch.setattr(settings, "user_tokens", {
+        "alice": SecretStr("alice-token"),
+        "bob": SecretStr("bob-token"),
+    })
+    response = client.post(
+        "/api/documents/upload",
+        headers={"Authorization": "Bearer alice-token", "X-Stratum-User": "bob"},
+        json={"title": "Restricted", "format": "pdf", "summary": "Example"},
+    )
+    assert response.status_code == 200
+    assert response.json()["document"]["owner_id"] == "alice"
+    assert client.post(
+        "/api/reset", headers={"Authorization": "Bearer alice-token"}
+    ).status_code == 403

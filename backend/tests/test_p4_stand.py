@@ -43,4 +43,7 @@ def test_deploy_mode_demo_via_settings(monkeypatch) -> None:
     monkeypatch.setattr(settings, "deploy_mode", "demo")
     client = TestClient(app)
     assert client.get("/api/health").json()["deploy_mode"] == "demo"
-    assert client.get("/api/overview").json()["deploy_mode"] == "demo"
+    monkeypatch.setattr(settings, "api_token", "demo-token")
+    response = client.get("/api/overview", headers={"Authorization": "Bearer demo-token"})
+    assert response.status_code == 200
+    assert response.json()["deploy_mode"] == "demo"

@@ -14,7 +14,7 @@
 ## Вариант A — Native, без Docker (рекомендуется)
 
 ```bash
-git clone <repo-url> /opt/stratum-src
+sudo git clone <repo-url> /opt/stratum-src
 cd /opt/stratum-src
 sudo bash deploy/debian/install.sh
 ```
@@ -50,7 +50,7 @@ sudo bash deploy/debian/uninstall.sh
 
 ### Автообновление с GitHub
 
-Нужен git-клон (обычно `/opt/stratum-src`) с доступом на `git fetch` (deploy key / token для private repo).
+Нужен root-owned Git-клон `/opt/stratum-src` с доступом на чтение. Укажите полный `STRATUM_APPROVED_SHA` и настройте доступ к общему стенду по [основной инструкции](INSTALL.md).
 
 **1) Timer (каждые ~5 мин)**
 
@@ -66,7 +66,7 @@ sudo journalctl -u stratum-auto-update -f
 sudo bash /opt/stratum/deploy/debian/auto-update.sh --force
 ```
 
-**2) Webhook (мгновенно на push в `main`)**
+**2) Webhook (проверка после push в `main` с обязательным секретом)**
 
 ```bash
 sudo bash /opt/stratum/deploy/debian/enable-auto-update.sh --webhook

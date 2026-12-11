@@ -4,8 +4,12 @@
 
 | `STRATUM_DEPLOY_MODE` | Назначение | Рекомендации |
 |----------------------|------------|--------------|
-| `lab` (по умолчанию) | продукт-лаборатория, локалка, открытый API | `STRATUM_API_TOKEN` пуст, reset разрешён |
+| `lab` (локальная разработка) | продукт-лаборатория, локалка, открытый API | `STRATUM_API_TOKEN` пуст, reset разрешён |
 | `demo` | shared-стенд (напр. `1-web.ru`) | токен + `STRATUM_DISABLE_RESET=1` |
+
+На общем стенде API требует настроенные учётные данные. `STRATUM_USER_TOKENS`
+задаёт отдельные токены пользователей. Один `STRATUM_API_TOKEN` представляет
+общего оператора. См. [настройку доступа](INSTALL.md#14-конфиг-и-доступ).
 
 `GET /api/health` (без auth) отдаёт:
 
@@ -28,7 +32,7 @@
 
 ```bash
 STRATUM_DEPLOY_MODE=demo
-STRATUM_API_TOKEN=change-me-long-random
+STRATUM_API_TOKEN=<уникальный случайный токен общего оператора>
 STRATUM_DISABLE_RESET=1
 STRATUM_SERVER_NAME=1-web.ru
 STRATUM_CORS_ORIGINS=https://1-web.ru

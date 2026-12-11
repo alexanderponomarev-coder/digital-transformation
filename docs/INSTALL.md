@@ -7,7 +7,7 @@
 1. **Только STRATUM** — `:80` + API `:8000` (catch-all `server_name`)
 2. **Klaris + STRATUM на одном узле** — оба на **`:80`**, разделение по **доменному имени** (`server_name`); API localhost Klaris `:8000`, STRATUM `:8001`
 
-Автообновление с GitHub (timer + опциональный webhook) — в конце каждого сценария.
+Автообновление включается отдельно. Перед обновлением действующей установки выполните [переход существующего сервера](#переход-существующего-сервера).
 
 ---
 
@@ -19,7 +19,7 @@
 | Доступ | `root` или пользователь с `sudo` |
 | Сеть | открыт входящий TCP **80** (и **443** после TLS) |
 | DNS (cohost) | два имени → один IP, напр. `klaris.example.com` и `stratum.example.com` |
-| Репозитории | `alexanderponomarev-coder/digital-transformation-` (STRATUM), опционально `…/2fromlarec` (Klaris) |
+| Репозитории | `alexanderponomarev-coder/digital-transformation` (STRATUM), опционально `…/2fromlarec` (Klaris) |
 | Для private GitHub | Personal Access Token с правом **Contents: Read** (или deploy key) |
 
 Проверка ОС:
@@ -46,21 +46,21 @@ sudo apt-get install -y git curl ca-certificates
 
 ```bash
 sudo mkdir -p /opt
-sudo git clone https://github.com/alexanderponomarev-coder/digital-transformation-.git /opt/stratum-src
+sudo git clone https://github.com/alexanderponomarev-coder/digital-transformation.git /opt/stratum-src
 cd /opt/stratum-src
 sudo git checkout main
 ```
 
 **Приватный** репозиторий — токен в env, затем `git clone` без секрета в argv/`git remote`:
 
-```bash
-sudo mkdir -p /etc/stratum
-sudo tee /etc/stratum/stratum.env >/dev/null <<'EOF'
-STRATUM_REPO_URL=https://github.com/alexanderponomarev-coder/digital-transformation-.git
+Добавьте параметры через `sudoedit /etc/stratum/stratum.env` и сохраните уже заданные настройки входа и домена.
+
+```dotenv
+STRATUM_REPO_URL=https://github.com/alexanderponomarev-coder/digital-transformation.git
 STRATUM_GIT_DIR=/opt/stratum-src
 STRATUM_GIT_BRANCH=main
-STRATUM_GITHUB_TOKEN=ghp_xxxxxxxx
-EOF
+STRATUM_GITHUB_TOKEN=<токен на чтение>
+STRATUM_APPROVED_SHA=<полный проверенный SHA вершины main>
 sudo chmod 640 /etc/stratum/stratum.env
 
 # clone: токен читается из env, в origin остаётся публичный URL
@@ -109,7 +109,7 @@ curl -fsS -o /dev/null -w "docs:%{http_code}\n" http://127.0.0.1/docs
 
 Откройте в браузере: `http://IP_СЕРВЕРА/` → «Смотреть демо СеверПром».
 
-### 1.4. Конфиг
+### 1.4. Конфиг и доступ
 
 ```bash
 sudo nano /etc/stratum/stratum.env
@@ -119,14 +119,23 @@ sudo systemctl restart stratum-api
 Минимальный пример:
 
 ```bash
-STRATUM_CORS_ORIGINS=*
-STRATUM_SERVER_NAME=_
+STRATUM_DEPLOY_MODE=demo
+STRATUM_DISABLE_RESET=1
+STRATUM_API_TOKEN=<уникальный токен общего оператора>
+STRATUM_CORS_ORIGINS=https://stratum.example.com
+STRATUM_SERVER_NAME=stratum.example.com
 STRATUM_HTTP_PORT=80
 STRATUM_API_PORT=8000
 STRATUM_GIT_DIR=/opt/stratum-src
 STRATUM_GIT_BRANCH=main
 STRATUM_GIT_REMOTE=origin
 ```
+
+Для нескольких пользователей задайте `STRATUM_USER_TOKENS` как JSON-словарь
+`логин → уникальный токен`, например `STRATUM_USER_TOKENS='{"alice":"<случайный токен Alice>"}'`.
+Уберите общий `STRATUM_API_TOKEN`, если общая учётная запись не нужна.
+Запишите секреты через `sudoedit` в файл с правами `0640`.
+Проверьте, что запрос без токена отклонён, а пользователи входят со своими токенами.
 
 Для **private** auto-update добавьте `STRATUM_GITHUB_TOKEN` (или deploy key) — см. §3.
 
@@ -190,7 +199,7 @@ sudo systemctl status klaris-api nginx --no-pager
 sudo systemctl restart klaris-api
 ```
 
-Автообновление Klaris (timer обычно уже включается install; webhook — по желанию):
+Автообновление Klaris включается после настройки полного `KLARIS_APPROVED_SHA` в `/etc/klaris/klaris.env` и проверки владения `/opt/klaris`.
 
 ```bash
 sudo bash /opt/klaris/deploy/debian/enable-auto-update.sh
@@ -206,7 +215,7 @@ sudo bash /opt/klaris/deploy/debian/enable-auto-update.sh --webhook
 `install.sh` при наличии Klaris **требует** `STRATUM_SERVER_NAME` (из env-файла или из команды) и ставит API на `:8001`, HTTP на `:80`.
 
 ```bash
-sudo git clone https://github.com/alexanderponomarev-coder/digital-transformation-.git /opt/stratum-src
+sudo git clone https://github.com/alexanderponomarev-coder/digital-transformation.git /opt/stratum-src
 cd /opt/stratum-src
 sudo git checkout main
 
@@ -237,9 +246,25 @@ curl -fsS http://stratum.example.com/api/health
 
 ---
 
+## Переход существующего сервера
+
+1. Остановите старый `stratum-auto-update.timer` и `stratum-webhook.service`, если
+   они включены. Дождитесь завершения `stratum-auto-update.service`.
+2. Сохраните `/etc/stratum/stratum.env`, настройки Nginx и TLS. Перед остановкой
+   выгрузите всё нужное из приложения. Текущая реализация хранит рабочий
+   снимок API в памяти, поэтому перезапуск его сбрасывает.
+3. Поставьте проверенный релиз из чистого checkout в новое дерево
+   `/opt/stratum`. Каталоги приложения и клона автообновления `/opt/stratum-src`
+   должны принадлежать root и быть защищены от записи сервисного пользователя.
+   Если старый каталог этому не соответствует, отложите его, а код и окружение
+   разверните заново. Сохраните существующие серверные настройки.
+4. Настройте `STRATUM_DEPLOY_MODE=demo`, токены и отключённый reset. Проверьте
+   `/api/health`, запрос с учётными данными и оба домена при совместной установке.
+   Только затем включайте обновления для одобренного SHA.
+
 ## 3. Автообновление STRATUM с GitHub (в т.ч. private repo)
 
-Нужен git-клон `/opt/stratum-src` и рабочий `git fetch` (публичный репозиторий — без токена; **private — нужен токен или deploy key**).
+Нужен git-клон `/opt/stratum-src`, принадлежащий root, и рабочий `git fetch` (публичный репозиторий — без токена; **private — нужен токен или deploy key**).
 
 ### 3.1. Private repo — рекомендуемый способ: PAT в `stratum.env`
 
@@ -249,7 +274,7 @@ curl -fsS http://stratum.example.com/api/health
 
 | Тип | Настройки |
 |-----|-----------|
-| **Fine-grained PAT** (предпочтительно) | Resource owner = владелец репо; Repository access = только `digital-transformation-`; Permissions → **Contents: Read-only** |
+| **Fine-grained PAT** (предпочтительно) | Resource owner = владелец репо; Repository access = только `digital-transformation`; Permissions → **Contents: Read-only** |
 | Classic PAT | scope `repo` (полный доступ к private — шире, чем нужно) |
 
 Срок жизни — по политике безопасности; после истечения обновите значение в env.
@@ -262,7 +287,7 @@ sudo tee /etc/stratum/stratum.env >/dev/null <<'EOF'
 STRATUM_GIT_DIR=/opt/stratum-src
 STRATUM_GIT_BRANCH=main
 STRATUM_GIT_REMOTE=origin
-STRATUM_REPO_URL=https://github.com/alexanderponomarev-coder/digital-transformation-.git
+STRATUM_REPO_URL=https://github.com/alexanderponomarev-coder/digital-transformation.git
 STRATUM_GITHUB_TOKEN=ghp_xxxxxxxx
 EOF
 sudo chown root:stratum /etc/stratum/stratum.env 2>/dev/null || true
@@ -319,7 +344,7 @@ EOF
 sudo chmod 600 /root/.ssh/config /root/.ssh/stratum_deploy
 
 sudo git -C /opt/stratum-src remote set-url origin \
-  git@github.com:alexanderponomarev-coder/digital-transformation-.git
+  git@github.com:alexanderponomarev-coder/digital-transformation.git
 sudo git -C /opt/stratum-src fetch origin
 ```
 
@@ -331,9 +356,11 @@ sudo git -C /opt/stratum-src fetch origin
 - Не коммитьте `stratum.env` / токен в репозиторий.
 - Не давайте токену права шире **Contents: Read**, если достаточно auto-update.
 
-### 3.4. Автообновление при изменении `main` (timer ~2 мин)
+### 3.4. Автообновление одобренной версии (timer ~2 мин)
 
-Полный runbook: [AUTO_UPDATE.md](AUTO_UPDATE.md).
+Полный runbook: [AUTO_UPDATE.md](AUTO_UPDATE.md). Перед запуском внесите в
+`STRATUM_APPROVED_SHA` полный SHA проверенной вершины ветки.
+При пустом или несовпадающем SHA выкладка пропускается даже с `--force`.
 
 ```bash
 # polling origin/main каждые ~2 минуты (без webhook)
@@ -351,13 +378,13 @@ sudo bash /opt/stratum/deploy/debian/auto-update.sh --force
 
 ### 3.5. GitHub Webhook (опционально)
 
-Не требуется для обычного стенда. Если нужен мгновенный deploy на push:
+Не требуется для обычного стенда. Если webhook должен запустить проверку сразу после push:
 
 ```bash
 sudo bash /opt/stratum/deploy/debian/enable-auto-update.sh --webhook
 ```
 
-Payload URL: `https://<STRATUM_SERVER_NAME>/hooks/github`, Secret из `stratum.env`, Events: push.
+Payload URL: `https://<STRATUM_SERVER_NAME>/hooks/github`, Secret из `stratum.env`, Events: push. Пустой секрет приводит к отказу обработки.
 
 ### 3.6. Чеклист private auto-update
 
@@ -365,6 +392,7 @@ Payload URL: `https://<STRATUM_SERVER_NAME>/hooks/github`, Secret из `stratum.
 - [ ] клон есть: `/opt/stratum-src/.git` (создал `enable-auto-update` / `auto-update` или ручной clone)
 - [ ] `origin` без токена: `git -C /opt/stratum-src remote -v`
 - [ ] `sudo bash …/auto-update.sh --force` → успех
+- [ ] каталог клона принадлежит root, а `STRATUM_APPROVED_SHA` совпадает с проверенной вершиной ветки
 - [ ] `stratum-auto-update.timer` active
 - [ ] (Опционально) webhook + секрет
 
@@ -443,8 +471,8 @@ ss -lntp | grep -E ':80 |:8000 |:8001 |:9000 |:9001 '
 ## 7. Локальная разработка (не VPS)
 
 ```bash
-git clone https://github.com/alexanderponomarev-coder/digital-transformation-.git
-cd digital-transformation-
+git clone https://github.com/alexanderponomarev-coder/digital-transformation.git
+cd digital-transformation
 make install
 make api    # :8000
 make web    # :5173

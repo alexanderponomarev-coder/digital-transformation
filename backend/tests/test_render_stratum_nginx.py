@@ -37,6 +37,8 @@ def test_http_only_without_cert(tmp_path: Path, monkeypatch) -> None:
     assert "listen 443" not in text
     assert "server_name 1-web.ru" in text
     assert "stratum_api" in text
+    assert "add_header X-Frame-Options DENY always;" in text
+    assert "script-src 'self'" in text
 
 
 def test_tls_preserved_when_cert_exists(tmp_path: Path) -> None:
@@ -80,3 +82,8 @@ def test_tls_preserved_when_cert_exists(tmp_path: Path) -> None:
         env={**os.environ, "STRATUM_LE_LIVE": str(tmp_path / "live")},
     )
     assert "listen 443 ssl" in out.read_text()
+    tls = out.read_text().split("listen 443 ssl", 1)[1]
+    assert "add_header Content-Security-Policy $stratum_policy always;" in tls
+    assert "frame-ancestors 'none'" in tls
+    assert "script-src 'self'" in tls
+    assert "add_header Cache-Control no-store always;" in tls

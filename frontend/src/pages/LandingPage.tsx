@@ -223,6 +223,7 @@ export function LandingPage() {
               Открыть матрицу в STRATUM
               <ArrowRight size={16} />
             </Link>
+            <a className="inline-flex items-center gap-2 border border-white/25 px-6 py-4 text-sm font-semibold text-white" href="https://devshift.1-web.ru/?demo=stratum">Демо по токену · выбрать уровень контроля</a>
             <Link
               to="/app"
               className="inline-flex items-center gap-2 border border-white/25 px-6 py-3.5 text-sm font-semibold text-white transition hover:border-white/40"
